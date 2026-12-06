@@ -1,0 +1,37 @@
+server:
+  port: 8082
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:credit;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create
+    open-in-view: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+concurrence:
+  lock:
+    type: local
+  cache:
+    type: local
+  double-delete:
+    delay-ms: 500
+  outbox:
+    relay-interval-ms: 2000
+
+messaging:
+  type: local
+
+credit:
+  demo:
+    bureau:
+      fail: false    # true = 模拟征信故障（观察熔断）
+    pay:
+      fail: false    # true = 模拟支付渠道故障
