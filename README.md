@@ -2,7 +2,7 @@
 
 > 以 DDD 四层架构实现的信贷管理系统，覆盖**贷前（进件→风控→审批→签约）→ 贷中（授信额度→支用放款→还款计划→还款冲正）→ 贷后（逾期五级分类→催收→核销）**完整业务链条，内置金融级高并发组件（分布式锁+乐观锁、限流、熔断、幂等三件套、本地消息表、缓存三大问题治理）。
 >
-> 技术栈：Java 17 · Spring Boot 3.2 · JPA + H2 · JUC 手写并发组件 · Kafka/Redis 可切换适配
+> 技术栈：Java 17 · Spring Boot 3.5 · Spring AI 1.1 · JPA + H2 · JUC 手写并发组件 · Kafka/Redis 可切换适配
 >
 > 三域对照系列：《ddd-ecommerce 电商》《ddd-erp 业财一体化 ERP》《ddd-credit 信贷》——同构五模块，互相印证。
 
@@ -78,7 +78,7 @@
 ## 5. 快速开始
 
 ```bash
-mvn clean test        # 45 个测试（28 领域 + 17 并发组件）
+mvn clean test        # 107 个测试（62 领域 + 16 应用 + 29 基础设施）
 mvn spring-boot:run -pl ddd-credit-bootstrap   # 端口 8082
 ```
 
@@ -125,9 +125,35 @@ curl -s localhost:8082/api/collection/tasks                          # 五级分
 - 高并发手册（分布式事务/锁/缓存一致性/三大问题/限流熔断）：[docs/high-concurrency-handbook.md](docs/high-concurrency-handbook.md)
 - Java 专家知识地图：[docs/java-expert-knowledge-map.md](docs/java-expert-knowledge-map.md)
 
-## 8. 验证记录
+## 8. AI 接入：Spring AI 场景
 
-- ✅ 45/45 测试通过（策略公式/额度守卫/借据分摊/风控规则链/五级分类/并发组件）
+两个场景，完整走通"需求分析 → DDD → SDD → TDD"，文档见 [`docs/ai/`](docs/ai/README.md)。
+
+| 场景 | AI 做什么 | 人做什么 | 关键护栏 |
+|---|---|---|---|
+| 贷前风险摘要 | 汇总申请信息与规则口径 | 审批人决定是否采用；授信审批仍走原状态机 | PII 拦截、禁决策词、规则 code 白名单、置信度阈值 |
+| 催收话术生成 | 按 M1/M2/M3 生成话术草稿 | 合规/主管审批后才能使用 | 禁威胁/冒充公检法/第三人/验证码、必含身份与还款提示 |
+
+**架构**：AI 端口在应用层，Spring AI 只是适配器；领域层零 AI 依赖，聚合刻意不提供"批准/拒绝"或"发送"能力。
+
+```bash
+# 默认 Mock，无需 API Key（端口 8082）
+mvn spring-boot:run -pl ddd-credit-bootstrap
+
+# 生成风险摘要（先按第 5 节跑通 APP-1）
+curl -X POST localhost:8082/api/ai/credit-applications/APP-1/risk-summaries
+# 生成催收话术
+curl -X POST localhost:8082/api/ai/collection-scripts \
+  -H 'Content-Type: application/json' -d '{"loanId":"LN-1","stage":"M1"}'
+```
+
+切换真实模型：`export SPRING_AI_OPENAI_API_KEY=... AI_PROVIDER=spring-ai`；兼容 OpenAI 协议的网关通过 `SPRING_AI_OPENAI_BASE_URL` 指定。未配置 Key 时启动即失败（fail fast）。
+
+**面试可讲**：AI 只是书记员、PII 一票否决、规则可追溯、强合规话术的可测试性、503/422/400 分级。
+
+## 9. 验证记录
+
+- ✅ 107/107 测试通过（策略公式/额度守卫/借据分摊/风控规则链/五级分类/并发组件）
 - ✅ 冒烟：贷前 4 规则全过→签约开户→提款占用→等额本金计划→还款释放本金→**冲正额度精确恢复**→逾期扫描建催收任务（次级）
 - ✅ 幂等：同 externalTxnNo 重放返回原交易
 - 🐛 冒烟期间真实修复：冲正事件缺失、分摊先本后息、占用幂等挡住补偿——已转化为教学注释
