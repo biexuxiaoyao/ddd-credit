@@ -7,6 +7,8 @@ import com.example.credit.application.risk.summary.RiskSummaryGenerationRequest;
 import com.example.credit.application.risk.summary.RiskSummaryGenerator;
 import com.example.credit.application.risk.summary.RiskSummaryGenerationRequest.RiskRuleRef;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.api.ResponseFormat;
 
 import java.util.stream.Collectors;
 
@@ -27,10 +29,14 @@ public class SpringAiRiskSummaryGenerator implements RiskSummaryGenerator {
             1. 只输出一个 JSON 对象，不要 Markdown 代码块，不要任何解释文字；
             2. summary 为中文，30~500 字，只汇总申请要素与规则口径；
             3. 不得做审批结论：禁止出现"批准""拒绝""拒贷""同意放款""不予通过"等决策性表述；
-            4. ruleCodes 只能从给定规则目录中选择，至少 1 条，不得编造目录外的 code；
+            4. ruleCodes 必须逐字复制"可引用规则目录"中的 code（形如 R-XXX），
+               至少 1 条；绝不能填申请编号（如 APP-1）或目录外的 code；
             5. 不得输出身份证号、手机号、银行卡号等任何个人敏感信息；
             6. suggestedRiskLevel 只是风险等级建议（LOW/MEDIUM/HIGH），不是审批结论；
             7. confidence 是你对本次摘要质量的估计，范围 0~1。
+
+            输出示例（仅示意格式）：
+            {"summary":"申请人申请装修贷款 80000 元，期限 12 个月，申报月收入 20000 元；可引用规则 R-AGE、R-DTI。建议关注负债收入比，最终由审批人结合材料判断。","ruleCodes":["R-AGE","R-DTI"],"suggestedRiskLevel":"MEDIUM","confidence":0.8}
             """;
 
     private final ChatClient chatClient;
@@ -60,10 +66,38 @@ public class SpringAiRiskSummaryGenerator implements RiskSummaryGenerator {
                 可引用规则目录：%s
                 """.formatted(request.applicationId(), request.applyAmount(), request.termMonths(),
                 monthlyIncome, purpose, ruleCatalog);
+        String schema = """
+                {
+                  "type": "object",
+                  "properties": {
+                    "summary": {"type": "string"},
+                    "ruleCodes": {"type": "array", "items": {"type": "string",
+                      "enum": [%s]}},
+                    "suggestedRiskLevel": {"type": "string",
+                      "enum": ["LOW", "MEDIUM", "HIGH"]},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                  },
+                  "required": ["summary", "ruleCodes", "suggestedRiskLevel", "confidence"],
+                  "additionalProperties": false
+                }
+                """.formatted(request.ruleCatalog().stream()
+                .map(ref -> "\"" + ref.code() + "\"")
+                .collect(Collectors.joining(", ")));
         try {
             String raw = chatClient.prompt()
                     .system(SYSTEM_PROMPT)
                     .user(userPrompt)
+                    .options(OpenAiChatOptions.builder()
+                            .model(model)
+                            .responseFormat(ResponseFormat.builder()
+                                    .type(ResponseFormat.Type.JSON_SCHEMA)
+                                    .jsonSchema(ResponseFormat.JsonSchema.builder()
+                                            .name("risk_summary")
+                                            .schema(schema)
+                                            .strict(true)
+                                            .build())
+                                    .build())
+                            .build())
                     .call()
                     .content();
             return parser.parse(raw, model);

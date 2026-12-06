@@ -6,6 +6,8 @@ import com.example.credit.application.collection.script.CollectionScriptGenerati
 import com.example.credit.application.collection.script.CollectionScriptGenerator;
 import com.example.credit.application.collection.script.GeneratedCollectionScript;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.api.ResponseFormat;
 
 /**
  * Spring AI 催收话术适配器（ACL：把外部模型的自由文本翻译成内部契约）。
@@ -23,13 +25,17 @@ public class SpringAiCollectionScriptGenerator implements CollectionScriptGenera
             {"script": string, "confidence": number}
             硬性要求：
             1. 只输出一个 JSON 对象，不要 Markdown 代码块，不要任何解释文字；
-            2. script 为中文，20~300 字；必须表明机构身份（例如"XX消费金融客服中心"）并给出"还款"提示；
+            2. script 为中文，20~300 字；必须以"您好，这里是XX消费金融客服中心"开头
+               （机构名可用占位），结尾必须提示客户尽快通过官方渠道还款；
             3. 严禁威胁、辱骂、骚扰、恐吓：不得出现"爆通讯录""联系你家人""上门""报警""起诉""曝光""不还就"等表述；
             4. 不得冒充或借用公检法名义（公安/法院/检察院/警察）；
             5. 不得向第三人披露债务，不得提及通讯录/家人/同事/领导；
             6. 不得索要验证码、密码、动态码等敏感凭证；
             7. 不得承诺减免、免息或代为消除征信记录；
             8. confidence 是你对本次话术合规与质量的估计，范围 0~1。
+
+            示例（仅示意结构）：
+            {"script":"您好，这里是XX消费金融客服中心。您的借款已逾期，请尽快通过官方渠道还款；如有困难，请联系客服协商还款安排。","confidence":0.8}
             """;
 
     private final ChatClient chatClient;
@@ -52,13 +58,38 @@ public class SpringAiCollectionScriptGenerator implements CollectionScriptGenera
                 剩余本金：%s 元
                 逾期金额：%s 元
                 最大逾期天数：%d 天
+
+                生成要求：以"您好，这里是XX消费金融客服中心。"开头，补全一段 20~300 字的温和提醒话术，
+                必须包含"还款"二字，不得威胁、不得联系第三人。
                 """.formatted(request.loanId(), request.stage().name(), request.stage().getDescription(),
                 request.principal(), request.remainingPrincipal(), request.overdueAmount(),
                 request.overdueDays());
+        String schema = """
+                {
+                  "type": "object",
+                  "properties": {
+                    "script": {"type": "string", "minLength": 20, "maxLength": 300},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                  },
+                  "required": ["script", "confidence"],
+                  "additionalProperties": false
+                }
+                """;
         try {
             String raw = chatClient.prompt()
                     .system(SYSTEM_PROMPT)
                     .user(userPrompt)
+                    .options(OpenAiChatOptions.builder()
+                            .model(model)
+                            .responseFormat(ResponseFormat.builder()
+                                    .type(ResponseFormat.Type.JSON_SCHEMA)
+                                    .jsonSchema(ResponseFormat.JsonSchema.builder()
+                                            .name("collection_script")
+                                            .schema(schema)
+                                            .strict(true)
+                                            .build())
+                                    .build())
+                            .build())
                     .call()
                     .content();
             return parser.parse(raw, model);
