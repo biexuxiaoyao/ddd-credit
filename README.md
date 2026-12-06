@@ -150,6 +150,10 @@ curl -X POST localhost:8082/api/ai/collection-scripts \
 切换真实模型：`export SPRING_AI_OPENAI_API_KEY=... AI_PROVIDER=spring-ai`；兼容 OpenAI 协议的网关通过 `SPRING_AI_OPENAI_BASE_URL` 指定。未配置 Key 时启动即失败（fail fast）。
 
 **面试可讲**：AI 只是书记员、PII 一票否决、规则可追溯、强合规话术的可测试性、503/422/400 分级。
+**本地真实验证**：已用本机 Ollama（qwen2.5:0.5b）与 Docker PostgreSQL 跑通真实链路，
+记录见 [docs/ai/04-local-verification.md](docs/ai/04-local-verification.md)。
+PostgreSQL 为可选 profile：`SPRING_PROFILES_ACTIVE=postgres POSTGRES_PASSWORD=...`。
+
 
 ## 9. 验证记录
 

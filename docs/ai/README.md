@@ -64,6 +64,7 @@ mvn spring-boot:run -pl ddd-credit-bootstrap
 |---|---|
 | [01-requirements.md](01-requirements.md) | 需求分析：问题、角色、场景、非目标、风险、指标 |
 | [02-ddd-sdd.md](02-ddd-sdd.md) | DDD 模型、SDD 验收标准、API、Prompt、护栏 |
+| [04-local-verification.md](04-local-verification.md) | 本地 Ollama + PostgreSQL 真实验证记录 |
 | [03-tdd.md](03-tdd.md) | 测试策略、清单、红绿过程、验证结果 |
 
 ## 6. 面试可讲的五个点
